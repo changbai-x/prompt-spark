@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "Prompt Spark · 跨平台提示词润色",
+  "version": "0.5.0",
+  "description": "在 ChatGPT、Grok、DeepSeek、Claude、Gemini、Antigravity 等聊天框右下角添加 ✦ 按钮，一键润色草稿并预览回填。",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Prompt Spark 设置",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://grok.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://chat.deepseek.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
+        "https://www.perplexity.ai/*",
+        "https://kimi.moonshot.cn/*",
+        "https://kimi.com/*",
+        "https://antigravity.google/*",
+        "https://*.antigravity.google/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "adapters.mjs"
+      ],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://grok.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://chat.deepseek.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
+        "https://www.perplexity.ai/*",
+        "https://kimi.moonshot.cn/*",
+        "https://kimi.com/*",
+        "https://antigravity.google/*",
+        "https://*.antigravity.google/*"
+      ]
+    }
+  ]
+}

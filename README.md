@@ -1,20 +1,42 @@
 # ✦ Prompt Spark
 
-Alma 桌面端提示词润色插件，当前版本 0.4.0。点击输入框下方右侧星星，使用当前会话选择的模型修改措辞。预览后选择填回或取消，消息由你发送。
+在 AI 聊天框右下角放一颗 **✦ 小星星**，一键润色提示词，预览确认后再填回草稿（不自动发送）。当前版本 **0.5.0**，同时提供：
+
+1. **Alma 桌面插件**（仓库根目录 `main.mjs` + `manifest.json`）：直接沿用当前会话模型
+2. **跨平台浏览器扩展**（`extension/`，Manifest V3，零依赖）：适配主流网页 AI 聊天框
+
+## 支持平台与能力边界
+
+| 平台 | 形态 | 当前状态 | 模型调用方式 |
+| --- | --- | --- | --- |
+| **Alma** | 原生插件（根目录） | 已启用并实机验证按钮注册 | 沿用当前会话模型（普通 HTTP / `codex-acp`） |
+| **ChatGPT**（`chatgpt.com` / `chat.openai.com`） | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API（如本机麦派或自有 API） |
+| **Grok**（`grok.com` / `x.com` / `twitter.com`） | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API |
+| **DeepSeek**（`chat.deepseek.com`） | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API |
+| **Claude**（`claude.ai`） | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API |
+| **Gemini**（`gemini.google.com` / `aistudio.google.com`） | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API |
+| **Antigravity (Web)**（`antigravity.google`） | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API |
+| **Perplexity / Kimi** | 浏览器扩展（`extension/`） | 已内置适配器，待实机登录点测 | OpenAI 兼容 API |
+| 其他无插件口的原生桌面应用 | — | 暂不支持直接注入 | — |
+
+> 说明：网页端无法安全直接调用各家私有网页会话接口，因此浏览器扩展通过用户在弹窗中配置的 **OpenAI 兼容接口**（如本机 `http://127.0.0.1:3425/v1`、Ollama 或其他 API 服务）完成润色，API Key 仅保存在浏览器本地 `chrome.storage.local`。
 
 ## 安装与使用
 
-在 Alma 设置 → 插件 → 安装中输入 https://github.com/changbai-x/prompt-spark 。也可将 `main.mjs` 和 `manifest.json` 放入 `~/.config/alma/plugins/prompt-spark/` 再刷新插件。在同一设置页禁用或卸载。
+### 1. Alma 插件
+在 Alma 设置 → 插件 → 安装中输入 `https://github.com/changbai-x/prompt-spark`。也可将 `main.mjs` 和 `manifest.json` 放入 `~/.config/alma/plugins/prompt-spark/` 后刷新插件。
 
-先选定会话模型。建议先复制草稿，点星星，若弹出输入框则粘贴原文。确认填回前请保存已有文字。示例输入「帮我写个邀请信，200字以内，邀请家长参加周六开放日」，预期得到改写后的写作指令。
+### 2. Chrome / Edge 浏览器扩展
+1. 打开 `chrome://extensions`（或 `edge://extensions`），开启**开发者模式**。
+2. 点击**加载已解压的扩展程序**，选择本仓库中的 `extension/` 目录。
+3. 点击浏览器工具栏的 Prompt Spark 图标，填写 OpenAI 兼容 API 地址（默认 `http://127.0.0.1:3425/v1`）、模型名和可选 API Key，点**保存**并**测试连接**。
+4. 打开 ChatGPT / Grok / DeepSeek / Claude / Gemini / Antigravity（Web），在输入框打字后点击右下角 **✦**，预览确认后再填回草稿（也可点「仅复制」）。
 
 ## 兼容与隐私
 
-- 面向 Linux Alma 0.4.3062。插件 API 没有实时编辑器读写接口。仅尝试从 `~/.config/alma/native-local-storage.json` 的 `alma.threadDrafts` 获取当前会话的纯文本缓存。该键可能缺失或过期，点击时存在将旧草稿交给模型的风险。缓存仅含空白时会回退至粘贴输入框。附件、尚未持久化的改动无法检测。自动读取和 `alma://compose` 回填尚未完成实机端到端验证。
-- `alma://compose` 回填链接使用 RFC 3986（`encodeURIComponent`）编码，避免空格被编为 `+`；超过 16,000 字符会拒绝并提示手动复制，避免被系统截断。
-- 普通模型通过本机 Alma `/api/chat/completions` 请求（自动校验 `ALMA_PORT`，无效时回退 `23001`）。`codex-acp` 使用 PATH 中已登录的 `codex exec` 和对应模型名，在临时目录以只读、临时会话运行，忽略用户配置，禁用 `shell_tool` 和 `multi_agent`。CLI 账户可能与 Alma 不同。其他 ACP 未验证。失败时不主动改用其他模型，并会保留服务端/stderr 的可读错误摘要。
-- 插件禁用或重载时通过 `AbortController` 中止正在进行的请求与子进程。
-- 文本会发送给模型服务商，可能消耗额度。不附带历史消息。回填通过系统链接处理器，链接可能进入宿主日志，请勿处理密钥或敏感内容。
+- **Alma 插件**：面向 Linux Alma 0.4.3062。插件 API 没有实时编辑器读写接口，仅尝试从 `~/.config/alma/native-local-storage.json` 的 `alma.threadDrafts` 读取纯文本缓存；为空或纯空白时回退至粘贴输入框。`alma://compose` 使用 RFC 3986（`encodeURIComponent`）编码，超过 16,000 字符会拒绝并提示手动复制。
+- **浏览器扩展**：使用 Shadow DOM 隔离样式，以 `textContent` 安全渲染文本（防 XSS）；写回前校验页面 URL、节点连通性与原文是否变化，避免串填。`MutationObserver` 使用 `requestAnimationFrame` 合批，避免流式输出时频繁查询 DOM。
+- 文本会发送给你配置的模型服务商，请勿处理密钥或敏感内容。
 
 ## 开发与验证
 
@@ -26,10 +48,11 @@ node --test test.mjs
 npm test
 ```
 
-当前包含 30 项单元测试，覆盖草稿解析与防畸形输入、纯空白草稿回退、URL 编码与长度上限、HTTP/`codex-acp` 双通道、响应防御性解析、错误详情保留、结果未变化跳过、连点防抖、会话/模型/草稿变更拦截、中止信号以及插件激活/清理生命周期。
+当前包含 36 项单元测试，覆盖 Alma 插件全链路、双通道调用、生命周期清理、多平台适配器匹配与 DOM 读写、扩展核心 API 校验以及 MV3 清单一致性。
 
 ## 版本记录
 
+- `0.5.0`: 新增 `extension/` 跨平台 Chrome/Edge（MV3）浏览器扩展，适配 ChatGPT、Grok、DeepSeek、Claude、Gemini、Antigravity（Web）、Perplexity、Kimi 及通用聊天框；同步 `web_accessible_resources` 与 `rAF` 节流，补齐 6 组跨平台测试。
 - `0.4.0`: 补齐未选会话/模型、`activate()`/`dispose()` 生命周期与入参边界测试，新增零依赖 `package.json` 测试脚本并同步文档。
 - `0.3.0`: 加固模型调用双通道、端口校验、响应防御性解析、错误详情保留与 `dispose()` 中止信号。
 - `0.2.0`: 修复空白草稿误跳过粘贴框、URL `%20` 编码与超长校验、`draftFrom` 防畸形输入、区分通知级别并检查 `apply` 返回值。

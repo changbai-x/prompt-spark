@@ -1,6 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate} from './main.mjs'
+import {readFileSync} from 'node:fs'
+import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction} from './main.mjs'
+import {INSTRUCTION, normalizeBaseUrl, buildCompletionsUrl, buildPolishPayload, polishWithConfig} from './extension/core.mjs'
+import {matchAdapter, findComposer, readComposerText, writeComposerText, PLATFORM_ADAPTERS} from './extension/adapters.mjs'
 
 const thread = {id:'t1', model:'demo:model'}
 
@@ -318,4 +321,123 @@ test('activate 注册右侧星标与命令并在 dispose 时完整清理',()=>{
 test('polish 拒绝空模型名或空文本',async()=>{
   await assert.rejects(()=>polish('','原文'),/模型/)
   await assert.rejects(()=>polish('demo:m','   '),/为空/)
+})
+
+test('Alma 与浏览器扩展共用完全一致的润色指令',()=>{
+  assert.equal(INSTRUCTION,instruction)
+})
+
+test('matchAdapter 准确匹配多平台与子域名并兜底 generic',()=>{
+  assert.equal(matchAdapter('chatgpt.com').id,'chatgpt')
+  assert.equal(matchAdapter('chat.openai.com').id,'chatgpt')
+  assert.equal(matchAdapter('grok.com').id,'grok')
+  assert.equal(matchAdapter('x.com').id,'grok')
+  assert.equal(matchAdapter('chat.deepseek.com').id,'deepseek')
+  assert.equal(matchAdapter('claude.ai').id,'claude')
+  assert.equal(matchAdapter('gemini.google.com').id,'gemini')
+  assert.equal(matchAdapter('antigravity.google').id,'antigravity')
+  assert.equal(matchAdapter('app.antigravity.google').id,'antigravity')
+  assert.equal(matchAdapter('www.perplexity.ai').id,'perplexity')
+  assert.equal(matchAdapter('kimi.moonshot.cn').id,'kimi')
+  assert.equal(matchAdapter('example.com').id,'generic')
+  assert.equal(matchAdapter('').id,'generic')
+  assert.ok(PLATFORM_ADAPTERS.length>=8)
+})
+
+test('findComposer 忽略隐藏/禁用框并能回退到 generic 选择器',()=>{
+  const hidden={tagName:'TEXTAREA',disabled:false,readOnly:false,getBoundingClientRect:()=>({width:10,height:10})}
+  const disabled={tagName:'TEXTAREA',disabled:true,readOnly:false,getBoundingClientRect:()=>({width:300,height:80})}
+  const valid={tagName:'TEXTAREA',disabled:false,readOnly:false,getBoundingClientRect:()=>({width:400,height:96})}
+  const doc={
+    querySelectorAll(sel){
+      if(sel==='#chat-input') return [hidden,disabled]
+      if(sel==='textarea') return [hidden,valid]
+      return []
+    }
+  }
+  const found=findComposer(doc,'chat.deepseek.com')
+  assert.equal(found?.adapter.id,'deepseek')
+  assert.equal(found?.element,valid)
+})
+
+test('readComposerText 与 writeComposerText 兼容 textarea 与 contenteditable',()=>{
+  class MockInputEvent extends Event{
+    constructor(type,init){
+      super(type,init)
+      this.inputType=init?.inputType
+      this.data=init?.data
+    }
+  }
+  const events=[]
+  const textarea={
+    tagName:'TEXTAREA',
+    value:'旧草稿',
+    focus(){events.push('focus')},
+    dispatchEvent(ev){events.push(ev.type)},
+    ownerDocument:{defaultView:{Event,InputEvent:MockInputEvent}}
+  }
+  assert.equal(readComposerText(textarea),'旧草稿')
+  assert.equal(writeComposerText(textarea,'新草稿'),true)
+  assert.equal(textarea.value,'新草稿')
+  assert.ok(events.includes('focus'))
+  assert.ok(events.includes('input'))
+  assert.ok(events.includes('change'))
+
+  const ceEvents=[]
+  const editable={
+    tagName:'DIV',
+    isContentEditable:true,
+    innerText:'旧富文本',
+    textContent:'旧富文本',
+    focus(){ceEvents.push('focus')},
+    dispatchEvent(ev){ceEvents.push(ev.type)},
+    ownerDocument:{defaultView:{Event,InputEvent:MockInputEvent}}
+  }
+  assert.equal(readComposerText(editable),'旧富文本')
+  assert.equal(writeComposerText(editable,'新富文本'),true)
+  assert.equal(editable.textContent,'新富文本')
+  assert.ok(ceEvents.includes('input'))
+})
+
+test('extension core 校验 API URL、构造请求并正确处理响应与错误',async()=>{
+  assert.equal(normalizeBaseUrl('http://127.0.0.1:3425/v1/'),'http://127.0.0.1:3425/v1')
+  assert.equal(buildCompletionsUrl('http://127.0.0.1:3425/v1'),'http://127.0.0.1:3425/v1/chat/completions')
+  assert.equal(buildCompletionsUrl('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions')
+  assert.throws(()=>normalizeBaseUrl('javascript:alert(1)'),/http/)
+  assert.throws(()=>normalizeBaseUrl('not-a-url'),/无效/)
+  assert.equal(buildPolishPayload('demo','你好').messages[0].content,INSTRUCTION)
+
+  let capturedAuth
+  const out=await polishWithConfig('帮我改一下',{
+    apiBaseUrl:'https://api.example.com/v1',
+    apiKey:'test-key-placeholder',
+    model:'m1'
+  },{
+    fetchFn:async(_url,init)=>{
+      capturedAuth=init.headers.Authorization
+      return new Response(JSON.stringify({choices:[{message:{content:[{type:'text',text:'请帮我优化这段表达。'}]}}]}),{status:200})
+    }
+  })
+  assert.equal(capturedAuth,'Bearer test-key-placeholder')
+  assert.equal(out,'请帮我优化这段表达。')
+
+  await assert.rejects(
+    ()=>polishWithConfig('原文',{apiBaseUrl:'http://127.0.0.1:3425/v1'},{
+      fetchFn:async()=>new Response(JSON.stringify({error:{message:'bad api key'}}),{status:401})
+    }),
+    /HTTP 401: bad api key/
+  )
+})
+
+test('extension manifest 正确声明 MV3 匹配域名与 web_accessible_resources',()=>{
+  const extManifest=JSON.parse(readFileSync(new URL('./extension/manifest.json',import.meta.url),'utf8'))
+  assert.equal(extManifest.manifest_version,3)
+  assert.equal(extManifest.version,'0.5.0')
+  const contentMatches=extManifest.content_scripts[0].matches
+  const war=extManifest.web_accessible_resources[0]
+  assert.ok(war.resources.includes('adapters.mjs'))
+  assert.deepEqual(war.matches,contentMatches)
+  for(const host of ['chatgpt.com','grok.com','chat.deepseek.com','claude.ai','gemini.google.com','antigravity.google']){
+    assert.ok(contentMatches.some(m=>m.includes(host)),`缺少 ${host} 匹配规则`)
+  }
 })

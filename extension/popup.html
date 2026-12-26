@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Prompt Spark 设置</title>
+  <style>
+    body {
+      width: 320px;
+      margin: 0;
+      padding: 16px;
+      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #111827;
+      background: #ffffff;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    label {
+      display: block;
+      margin: 10px 0 4px;
+      font-weight: 500;
+      color: #374151;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border: 1px solid #d1d5db;
+      border-radius: 7px;
+      font-size: 13px;
+    }
+    .hint {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: #6b7280;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    button {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button.primary {
+      background: #111827;
+      border-color: #111827;
+      color: #fff;
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: #374151;
+    }
+  </style>
+</head>
+<body>
+  <h1>✦ Prompt Spark 扩展设置</h1>
+  <label for="apiBaseUrl">OpenAI 兼容 API 地址</label>
+  <input id="apiBaseUrl" type="text" placeholder="http://127.0.0.1:3425/v1" />
+
+  <label for="model">模型名称</label>
+  <input id="model" type="text" placeholder="auto" />
+
+  <label for="apiKey">API Key（本机免密可留空）</label>
+  <input id="apiKey" type="password" placeholder="可选，仅保存在浏览器本地" />
+
+  <p class="hint">已适配 ChatGPT、Grok、DeepSeek、Claude、Gemini、Antigravity（Web）、Perplexity、Kimi。</p>
+
+  <div class="row">
+    <button id="saveBtn" class="primary" type="button">保存</button>
+    <button id="testBtn" type="button">测试连接</button>
+  </div>
+  <div id="status"></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
