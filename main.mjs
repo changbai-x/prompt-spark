@@ -9,6 +9,16 @@ const DEFAULT_PORT=23001
 const DEFAULT_TIMEOUT_MS=90000
 const MAX_CODEX_BUFFER=2*1024*1024
 
+export function checkPreservedTokens(original,polished){
+  const src=typeof original==='string'?original:''
+  const dst=typeof polished==='string'?polished:''
+  const uniq=arr=>[...new Set(arr)]
+  const urls=uniq(src.match(/https?:\/\/[^\s)）>'"`]+/g)||[]).filter(u=>!dst.includes(u))
+  const code=uniq((src.match(/`([^`\n]+)`/g)||[]).map(s=>s.slice(1,-1).trim()).filter(Boolean)).filter(c=>!dst.includes(c))
+  const numbers=uniq(src.match(/\b(?:v?\d+(?:\.\d+)+|\d{2,})\b/gi)||[]).filter(n=>!dst.includes(n))
+  return {urls,code,numbers,hasMissing:urls.length>0||code.length>0||numbers.length>0}
+}
+
 export function resolvePort(raw){
   if(raw===undefined||raw===null||String(raw).trim()==='') return DEFAULT_PORT
   const n=Number(raw)

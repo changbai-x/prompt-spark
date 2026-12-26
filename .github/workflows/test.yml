@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: JS/MJS syntax & tests
+        run: |
+          node --check main.mjs
+          node --check extension/adapters.mjs
+          node --check extension/core.mjs
+          node --check extension/background.js
+          node --check extension/content.js
+          node --check extension/popup.js
+          node --test test.mjs
+
+      - name: Python desktop syntax & tests
+        run: |
+          python3 -m py_compile desktop/spark_core.py desktop/prompt_spark_desktop.py desktop/test_desktop.py
+          python3 -m unittest discover -s desktop -v

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction} from './main.mjs'
+import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction, checkPreservedTokens} from './main.mjs'
 import {INSTRUCTION, normalizeBaseUrl, buildCompletionsUrl, buildPolishPayload, polishWithConfig} from './extension/core.mjs'
 import {matchAdapter, findComposer, readComposerText, writeComposerText, PLATFORM_ADAPTERS} from './extension/adapters.mjs'
 
@@ -429,10 +429,32 @@ test('extension core 校验 API URL、构造请求并正确处理响应与错误
   )
 })
 
+test('presets.json 与 Alma、扩展默认指令一致',()=>{
+  const presets=JSON.parse(readFileSync(new URL('./presets.json',import.meta.url),'utf8'))
+  assert.equal(presets.defaultMode,'concise')
+  assert.equal(presets.modes.concise.instruction,instruction)
+  assert.equal(presets.modes.concise.instruction,INSTRUCTION)
+  assert.ok(presets.modes.structured?.instruction)
+  assert.ok(presets.modes.debug?.instruction)
+})
+
+test('checkPreservedTokens 检出遗漏的 URL、行内代码与版本号/数字',()=>{
+  const orig='检查 https://example.com/a 中的 `run_job()` 在 v0.6.1 报 502 错误'
+  const ok='请排查 https://example.com/a 里 `run_job()` 在 v0.6.1 返回 502 的原因。'
+  const bad='请排查接口报错原因。'
+  assert.equal(checkPreservedTokens(orig,ok).hasMissing,false)
+  const miss=checkPreservedTokens(orig,bad)
+  assert.equal(miss.hasMissing,true)
+  assert.deepEqual(miss.urls,['https://example.com/a'])
+  assert.deepEqual(miss.code,['run_job()'])
+  assert.ok(miss.numbers.includes('v0.6.1'))
+  assert.ok(miss.numbers.includes('502'))
+})
+
 test('extension manifest 正确声明 MV3 匹配域名与 web_accessible_resources',()=>{
   const extManifest=JSON.parse(readFileSync(new URL('./extension/manifest.json',import.meta.url),'utf8'))
   assert.equal(extManifest.manifest_version,3)
-  assert.equal(extManifest.version,'0.6.0')
+  assert.equal(extManifest.version,'0.7.0')
   const contentMatches=extManifest.content_scripts[0].matches
   const war=extManifest.web_accessible_resources[0]
   assert.ok(war.resources.includes('adapters.mjs'))

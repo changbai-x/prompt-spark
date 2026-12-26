@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Prompt Spark · 跨平台提示词润色",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "在 ChatGPT、Grok、DeepSeek、Claude、Gemini、Antigravity 等聊天框右下角添加 ✦ 按钮，一键润色草稿并预览回填。",
   "permissions": [
     "storage",
