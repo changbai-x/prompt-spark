@@ -1,16 +1,36 @@
 # ✦ Prompt Spark
 
-Alma 桌面端提示词润色插件，实验版 0.1.0。点击输入框下方右侧星星，使用当前会话选择的模型修改措辞。预览后选择填回或取消，消息由你发送。
+Alma 桌面端提示词润色插件，当前版本 0.4.0。点击输入框下方右侧星星，使用当前会话选择的模型修改措辞。预览后选择填回或取消，消息由你发送。
 
 ## 安装与使用
 
-在 Alma 设置 → 插件 → 安装中输入 https://github.com/changbai-x/prompt-spark 。也可将 main.mjs 和 manifest.json 放入 ~/.config/alma/plugins/prompt-spark/ 再刷新插件。在同一设置页禁用或卸载。
+在 Alma 设置 → 插件 → 安装中输入 https://github.com/changbai-x/prompt-spark 。也可将 `main.mjs` 和 `manifest.json` 放入 `~/.config/alma/plugins/prompt-spark/` 再刷新插件。在同一设置页禁用或卸载。
 
 先选定会话模型。建议先复制草稿，点星星，若弹出输入框则粘贴原文。确认填回前请保存已有文字。示例输入「帮我写个邀请信，200字以内，邀请家长参加周六开放日」，预期得到改写后的写作指令。
 
 ## 兼容与隐私
 
-- 面向 Linux Alma 0.4.3062。插件 API 没有实时编辑器读写接口。仅尝试从 ~/.config/alma/native-local-storage.json 的 alma.threadDrafts 获取当前会话的纯文本缓存。该键可能缺失或过期，点击时存在将旧草稿交给模型的风险。附件、尚未持久化的改动无法检测。自动读取和 alma://compose 回填尚未完成实机端到端验证。
-- 普通模型通过本机 Alma /api/chat/completions 请求。codex-acp 使用 PATH 中已登录的 codex exec 和对应模型名，在临时目录以只读、临时会话运行，忽略用户配置，禁用 shell_tool 和 multi_agent。CLI 账户可能与 Alma 不同。其他 ACP 未验证。失败时不主动改用其他模型。
+- 面向 Linux Alma 0.4.3062。插件 API 没有实时编辑器读写接口。仅尝试从 `~/.config/alma/native-local-storage.json` 的 `alma.threadDrafts` 获取当前会话的纯文本缓存。该键可能缺失或过期，点击时存在将旧草稿交给模型的风险。缓存仅含空白时会回退至粘贴输入框。附件、尚未持久化的改动无法检测。自动读取和 `alma://compose` 回填尚未完成实机端到端验证。
+- `alma://compose` 回填链接使用 RFC 3986（`encodeURIComponent`）编码，避免空格被编为 `+`；超过 16,000 字符会拒绝并提示手动复制，避免被系统截断。
+- 普通模型通过本机 Alma `/api/chat/completions` 请求（自动校验 `ALMA_PORT`，无效时回退 `23001`）。`codex-acp` 使用 PATH 中已登录的 `codex exec` 和对应模型名，在临时目录以只读、临时会话运行，忽略用户配置，禁用 `shell_tool` 和 `multi_agent`。CLI 账户可能与 Alma 不同。其他 ACP 未验证。失败时不主动改用其他模型，并会保留服务端/stderr 的可读错误摘要。
+- 插件禁用或重载时通过 `AbortController` 中止正在进行的请求与子进程。
 - 文本会发送给模型服务商，可能消耗额度。不附带历史消息。回填通过系统链接处理器，链接可能进入宿主日志，请勿处理密钥或敏感内容。
-- 验证方式为 Node.js 22+ 运行 node --test test.mjs。测试采用模拟会话，不需要登录。
+
+## 开发与验证
+
+零依赖，使用 Node.js 22+ 运行：
+
+```bash
+node --test test.mjs
+# 或
+npm test
+```
+
+当前包含 30 项单元测试，覆盖草稿解析与防畸形输入、纯空白草稿回退、URL 编码与长度上限、HTTP/`codex-acp` 双通道、响应防御性解析、错误详情保留、结果未变化跳过、连点防抖、会话/模型/草稿变更拦截、中止信号以及插件激活/清理生命周期。
+
+## 版本记录
+
+- `0.4.0`: 补齐未选会话/模型、`activate()`/`dispose()` 生命周期与入参边界测试，新增零依赖 `package.json` 测试脚本并同步文档。
+- `0.3.0`: 加固模型调用双通道、端口校验、响应防御性解析、错误详情保留与 `dispose()` 中止信号。
+- `0.2.0`: 修复空白草稿误跳过粘贴框、URL `%20` 编码与超长校验、`draftFrom` 防畸形输入、区分通知级别并检查 `apply` 返回值。
+- `0.1.0`: 初始实验版，支持星标按钮、当前会话模型润色与回填预览。

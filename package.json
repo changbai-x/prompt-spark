@@ -1,0 +1,13 @@
+{
+  "name": "prompt-spark",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Alma 聊天框提示词润色插件（零依赖）",
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish} from './main.mjs'
+import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate} from './main.mjs'
 
 const thread = {id:'t1', model:'demo:model'}
 
@@ -267,4 +267,55 @@ test('run 支持在外部 signal 已中止或执行中中止时静默停止',asy
   assert.equal(receivedSignal,ac.signal)
   assert.equal(calls.length,0)
   assert.ok(!notices.some(n=>n.type==='error'))
+})
+
+test('未选择会话或模型时给出 warning 且不调用润色',async()=>{
+  for(const activeVal of [null,{id:'t1'},{model:'demo:m'}]){
+    const {click,calls,notices}=setup({active:async()=>activeVal})
+    await click()
+    assert.equal(calls.length,0)
+    assert.ok(notices.some(n=>n.type==='warning' && /会话和模型/.test(n.message)))
+  }
+})
+
+test('activate 注册右侧星标与命令并在 dispose 时完整清理',()=>{
+  const events=[]
+  const item={
+    icon:'',tooltip:'',command:'',
+    show(){events.push('item.show')},
+    dispose(){events.push('item.dispose')}
+  }
+  let registered
+  const ctx={
+    id:'prompt-spark',
+    ui:{
+      createStatusBarItem(opts){events.push(opts);return item},
+      showInputBox:async()=>null,
+      showConfirmDialog:async()=>false,
+      openExternal:async()=>true,
+      showNotification(){}
+    },
+    chat:{getActiveThread:async()=>thread},
+    commands:{
+      register(name,spec){
+        registered={name,spec}
+        return {dispose(){events.push('cmd.dispose')}}
+      }
+    },
+    logger:{error(){}}
+  }
+  const handle=activate(ctx)
+  assert.deepEqual(events[0],{id:'spark',alignment:'right',priority:10})
+  assert.equal(item.command,'prompt-spark.polish')
+  assert.equal(registered.name,'polish')
+  assert.ok(events.includes('item.show'))
+  assert.ok(item.icon.includes('<svg'))
+  handle.dispose()
+  assert.ok(events.includes('item.dispose'))
+  assert.ok(events.includes('cmd.dispose'))
+})
+
+test('polish 拒绝空模型名或空文本',async()=>{
+  await assert.rejects(()=>polish('','原文'),/模型/)
+  await assert.rejects(()=>polish('demo:m','   '),/为空/)
 })
