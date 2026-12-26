@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
-import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction, checkPreservedTokens, formatMissingWarning} from './main.mjs'
+import {readFileSync,mkdtempSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction, checkPreservedTokens, formatMissingWarning, loadPresets, resolveInstruction} from './main.mjs'
 import {INSTRUCTION, PROMPT_MODES, getInstruction, normalizeBaseUrl, buildCompletionsUrl, buildPolishPayload, polishWithConfig} from './extension/core.mjs'
 import {matchAdapter, findComposer, readComposerText, writeComposerText, PLATFORM_ADAPTERS} from './extension/adapters.mjs'
 
@@ -26,7 +28,7 @@ function setup(overrides={}) {
 test('当前模型、原文和草稿链接',async()=>{
   const {click,calls}=setup()
   await click()
-  assert.deepEqual(calls[0],['demo:model','写个 200 字简介'])
+  assert.deepEqual(calls[0],['demo:model','写个 200 字简介',{instruction:instruction}])
   assert.equal(calls.length,2)
   const u=new URL(calls[1])
   assert.equal(u.host,'compose')
@@ -71,7 +73,7 @@ test('缓存草稿仅含空白时仍弹出粘贴输入框',async()=>{
   })
   await click()
   assert.equal(inputCalled,true)
-  assert.deepEqual(calls[0],['demo:model','粘贴的提示词'])
+  assert.deepEqual(calls[0],['demo:model','粘贴的提示词',{instruction:instruction}])
   assert.equal(calls.length,2)
 })
 
@@ -440,6 +442,64 @@ test('presets.json 与 Alma、扩展三种模式指令完全一致',()=>{
   assert.equal(getInstruction('unknown'),instruction)
 })
 
+test('loadPresets 读取并校验 presets.json，畸形输入返回 null',()=>{
+  const ok=loadPresets(new URL('./presets.json',import.meta.url))
+  assert.equal(ok?.defaultMode,'concise')
+  assert.ok(ok?.modes?.debug?.instruction)
+  assert.equal(loadPresets(join('/nonexistent','presets.json')),null)
+  const badDir=mkdtempSync(join(tmpdir(),'ps-presets-'))
+  const badPath=join(badDir,'presets.json')
+  writeFileSync(badPath,'{invalid json')
+  assert.equal(loadPresets(badPath),null)
+  writeFileSync(badPath,JSON.stringify({defaultMode:'concise',modes:{concise:{}}}))
+  assert.equal(loadPresets(badPath),null)
+})
+
+test('resolveInstruction 按模式取词并安全回退',()=>{
+  const presets=loadPresets(new URL('./presets.json',import.meta.url))
+  assert.equal(resolveInstruction(presets,'concise'),instruction)
+  assert.equal(resolveInstruction(presets,'debug'),presets.modes.debug.instruction)
+  assert.equal(resolveInstruction(presets,'not-exist'),instruction)
+  assert.equal(resolveInstruction(presets,null),instruction)
+  assert.equal(resolveInstruction(null,'debug'),instruction)
+  assert.equal(resolveInstruction({defaultMode:'structured',modes:{structured:{instruction:'结构化词'}}},'x'),'结构化词')
+})
+
+test('request/polish 支持注入自定义系统指令',async()=>{
+  const body=request('demo:m','原文','自定义系统词')
+  assert.equal(body.messages[0].content,'自定义系统词')
+  assert.equal(body.messages[1].content,'原文')
+
+  let seenBody
+  await polish('demo:m','原文',{
+    instruction:'排障指令',
+    fetchFn:async(_url,init)=>{
+      seenBody=JSON.parse(init.body)
+      return new Response(JSON.stringify({choices:[{message:{content:'结果'}}]}),{status:200})
+    }
+  })
+  assert.equal(seenBody.messages[0].content,'排障指令')
+})
+
+test('run 将当前模式的指令传给 polish',async()=>{
+  let receivedInstruction
+  const {click}=setup({
+    instruction:()=>'结构化任务单指令',
+    polish:async(_model,_text,options)=>{
+      receivedInstruction=options?.instruction
+      return '改写结果'
+    }
+  })
+  await click()
+  assert.equal(receivedInstruction,'结构化任务单指令')
+})
+
+test('extension/presets.json 与根目录 presets.json 完全一致',()=>{
+  const root=JSON.parse(readFileSync(new URL('./presets.json',import.meta.url),'utf8'))
+  const ext=JSON.parse(readFileSync(new URL('./extension/presets.json',import.meta.url),'utf8'))
+  assert.deepEqual(ext,root)
+})
+
 test('Alma run 在结果遗漏关键信息时向 approve 传递告警',async()=>{
   let receivedMeta
   const {click}=setup({
@@ -485,7 +545,7 @@ test('checkPreservedTokens 检出遗漏的 URL、行内代码与版本号/数字
 test('extension manifest 正确声明 MV3 匹配域名与 web_accessible_resources',()=>{
   const extManifest=JSON.parse(readFileSync(new URL('./extension/manifest.json',import.meta.url),'utf8'))
   assert.equal(extManifest.manifest_version,3)
-  assert.equal(extManifest.version,'0.8.0')
+  assert.equal(extManifest.version,'0.9.0')
   const contentMatches=extManifest.content_scripts[0].matches
   const war=extManifest.web_accessible_resources[0]
   assert.ok(war.resources.includes('adapters.mjs'))
