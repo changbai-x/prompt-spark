@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {run, draftFrom, request, composeUrl} from './main.mjs'
+import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish} from './main.mjs'
 
 const thread = {id:'t1', model:'demo:model'}
 
@@ -157,4 +157,114 @@ test('不指定工具或会话上下文',()=>{
   assert.equal(body.model,'demo:m')
   assert.equal(body.messages[1].content,'原文')
   assert.equal(body.threadId,undefined)
+})
+
+test('resolvePort 校验端口范围并回退默认 23001',()=>{
+  assert.equal(resolvePort(undefined),23001)
+  assert.equal(resolvePort(''),23001)
+  assert.equal(resolvePort('24000'),24000)
+  assert.equal(resolvePort('abc'),23001)
+  assert.equal(resolvePort('0'),23001)
+  assert.equal(resolvePort('70000'),23001)
+  assert.equal(resolvePort('23001.5'),23001)
+})
+
+test('extractCompletionText 安全解析响应并拒绝畸形结构',()=>{
+  assert.equal(extractCompletionText({choices:[{message:{content:'结果'}}]}),'结果')
+  assert.throws(()=>extractCompletionText(null),/响应格式/)
+  assert.throws(()=>extractCompletionText({choices:[]}),/响应格式/)
+  assert.throws(()=>extractCompletionText({choices:[{message:{content:null}}]}),/响应格式/)
+  assert.throws(()=>extractCompletionText({choices:[{message:{}}]}),/响应格式/)
+})
+
+test('polish HTTP 通道携带模型与文本并返回内容',async()=>{
+  let seenUrl, seenInit
+  const result=await polish('openai:gpt-test','帮我写个通知',{
+    port:24567,
+    fetchFn:async(url,init)=>{
+      seenUrl=url
+      seenInit=init
+      return new Response(JSON.stringify({choices:[{message:{content:'请撰写一则通知。'}}]}),{status:200,headers:{'Content-Type':'application/json'}})
+    }
+  })
+  assert.equal(seenUrl,'http://127.0.0.1:24567/api/chat/completions')
+  assert.equal(seenInit.method,'POST')
+  assert.equal(seenInit.redirect,'error')
+  assert.equal(JSON.parse(seenInit.body).model,'openai:gpt-test')
+  assert.equal(result,'请撰写一则通知。')
+})
+
+test('polish HTTP 非 2xx 时保留服务端错误信息',async()=>{
+  await assert.rejects(
+    ()=>polish('openai:gpt-test','原文',{
+      fetchFn:async()=>new Response(JSON.stringify({error:{message:'quota exceeded'}}),{status:429})
+    }),
+    /HTTP 429.*quota exceeded/
+  )
+})
+
+test('polish HTTP 返回非 JSON 时给出可读错误',async()=>{
+  await assert.rejects(
+    ()=>polish('openai:gpt-test','原文',{
+      fetchFn:async()=>new Response('<html>502 Bad Gateway</html>',{status:200})
+    }),
+    /JSON/
+  )
+})
+
+test('polish codex-acp 校验模型名、传递参数与取消信号',async()=>{
+  await assert.rejects(()=>polish('codex-acp:','原文'),/无效/)
+  await assert.rejects(()=>polish('codex-acp:bad model','原文'),/无效/)
+  const ac=new AbortController()
+  let capturedArgs, capturedOpts, capturedInput
+  const mockExec=(cmd,args,opts,cb)=>{
+    assert.equal(cmd,'codex')
+    capturedArgs=args
+    capturedOpts=opts
+    const stdin={
+      on(){},
+      end(data){
+        capturedInput=data
+        queueMicrotask(()=>cb(null,'改写后的文本\n',''))
+      }
+    }
+    return {stdin}
+  }
+  const out=await polish('codex-acp:gpt-6.3-astra','帮我润色',{
+    execFileFn:mockExec,
+    signal:ac.signal
+  })
+  assert.equal(out,'改写后的文本\n')
+  assert.ok(capturedArgs.includes('read-only'))
+  assert.ok(capturedArgs.includes('--ephemeral'))
+  assert.equal(capturedArgs[capturedArgs.indexOf('-m')+1],'gpt-6.3-astra')
+  assert.equal(capturedOpts.signal,ac.signal)
+  assert.ok(capturedInput.includes(JSON.stringify('帮我润色')))
+})
+
+test('polish codex-acp 失败时携带 stderr 关键信息',async()=>{
+  const mockExec=(_cmd,_args,_opts,cb)=>{
+    return {stdin:{on(){},end(){queueMicrotask(()=>cb(new Error('exit 1'),'','not logged in'))}}}
+  }
+  await assert.rejects(
+    ()=>polish('codex-acp:gpt-6.3-astra','原文',{execFileFn:mockExec}),
+    /not logged in/
+  )
+})
+
+test('run 支持在外部 signal 已中止或执行中中止时静默停止',async()=>{
+  const ac=new AbortController()
+  let receivedSignal
+  const {click,calls,notices}=setup({
+    signal:ac.signal,
+    polish:async(_model,_text,options)=>{
+      receivedSignal=options?.signal
+      ac.abort()
+      throw Object.assign(new Error('aborted'),{name:'AbortError'})
+    }
+  })
+  await click()
+  assert.equal(receivedSignal,ac.signal)
+  assert.equal(calls.length,0)
+  assert.ok(!notices.some(n=>n.type==='error'))
 })
