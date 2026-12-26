@@ -1,5 +1,5 @@
 {
- "id":"prompt-spark","name":"Prompt Spark · 提示词润色","version":"0.1.0",
+ "id":"prompt-spark","name":"Prompt Spark · 提示词润色","version":"0.2.0",
  "author":"changbai-x","description":"使用当前会话模型润色草稿，预览后填回。",
  "main":"main.mjs","type":"ui","engines":{"alma":">=0.4.3062"},
  "activationEvents":["onStartup"],
