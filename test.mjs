@@ -432,7 +432,7 @@ test('extension core 校验 API URL、构造请求并正确处理响应与错误
 test('extension manifest 正确声明 MV3 匹配域名与 web_accessible_resources',()=>{
   const extManifest=JSON.parse(readFileSync(new URL('./extension/manifest.json',import.meta.url),'utf8'))
   assert.equal(extManifest.manifest_version,3)
-  assert.equal(extManifest.version,'0.5.0')
+  assert.equal(extManifest.version,'0.6.0')
   const contentMatches=extManifest.content_scripts[0].matches
   const war=extManifest.web_accessible_resources[0]
   assert.ok(war.resources.includes('adapters.mjs'))
