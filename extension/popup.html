@@ -71,6 +71,13 @@
   <label for="model">模型名称</label>
   <input id="model" type="text" placeholder="auto" />
 
+  <label for="mode">默认润色模式</label>
+  <select id="mode" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;background:#fff;">
+    <option value="concise">简洁清晰（去重复、不改原意）</option>
+    <option value="structured">结构化任务单（目标/约束/验收）</option>
+    <option value="debug">代码与排障（保留报错/环境/预期）</option>
+  </select>
+
   <label for="apiKey">API Key（本机免密可留空）</label>
   <input id="apiKey" type="password" placeholder="可选，仅保存在浏览器本地" />
 

@@ -14,7 +14,10 @@ export const PLATFORM_ADAPTERS = Object.freeze([
     id: 'grok',
     name: 'Grok',
     hosts: ['grok.com', 'x.com', 'twitter.com'],
-    pathPrefix: '',
+    hostPathPrefixes: {
+      'x.com': ['/i/grok'],
+      'twitter.com': ['/i/grok']
+    },
     selectors: [
       'textarea[aria-label*="Grok" i]',
       'textarea[placeholder*="Ask" i]',
@@ -124,9 +127,18 @@ export function isVisibleEditable(el) {
   return true
 }
 
-export function findComposer(doc, hostname) {
+export function isAllowedPath(adapter, hostname, pathname) {
+  const host = typeof hostname === 'string' ? hostname.trim().toLowerCase() : ''
+  const rules = adapter?.hostPathPrefixes?.[host]
+  if (!Array.isArray(rules) || rules.length === 0) return true
+  if (typeof pathname !== 'string' || !pathname) return false
+  return rules.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`) || pathname.startsWith(`${prefix}?`))
+}
+
+export function findComposer(doc, hostname, pathname = '') {
   if (!doc || typeof doc.querySelectorAll !== 'function') return null
   const adapter = matchAdapter(hostname)
+  if (!isAllowedPath(adapter, hostname, pathname)) return null
   for (const selector of adapter.selectors) {
     const nodes = Array.from(doc.querySelectorAll(selector))
     const match = nodes.find(isVisibleEditable)

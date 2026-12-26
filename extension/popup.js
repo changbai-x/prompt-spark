@@ -1,7 +1,8 @@
-import { DEFAULT_CONFIG, normalizeBaseUrl } from './core.mjs'
+import { DEFAULT_CONFIG, PROMPT_MODES, normalizeBaseUrl } from './core.mjs'
 
 const apiBaseUrlEl = document.getElementById('apiBaseUrl')
 const modelEl = document.getElementById('model')
+const modeEl = document.getElementById('mode')
 const apiKeyEl = document.getElementById('apiKey')
 const statusEl = document.getElementById('status')
 const saveBtn = document.getElementById('saveBtn')
@@ -13,16 +14,19 @@ function setStatus(text, isError = false) {
 }
 
 async function load() {
-  const stored = await chrome.storage.local.get(['apiBaseUrl', 'apiKey', 'model'])
+  const stored = await chrome.storage.local.get(['apiBaseUrl', 'apiKey', 'model', 'mode'])
   apiBaseUrlEl.value = stored.apiBaseUrl || DEFAULT_CONFIG.apiBaseUrl
   modelEl.value = stored.model || DEFAULT_CONFIG.model
+  modeEl.value = PROMPT_MODES[stored.mode] ? stored.mode : DEFAULT_CONFIG.mode
   apiKeyEl.value = stored.apiKey || ''
 }
 
 function readForm() {
+  const mode = PROMPT_MODES[modeEl.value] ? modeEl.value : DEFAULT_CONFIG.mode
   return {
     apiBaseUrl: normalizeBaseUrl(apiBaseUrlEl.value),
     model: modelEl.value.trim() || DEFAULT_CONFIG.model,
+    mode,
     apiKey: apiKeyEl.value.trim()
   }
 }

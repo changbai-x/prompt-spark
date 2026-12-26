@@ -97,6 +97,15 @@
         font-weight: 600;
         border-bottom: 1px solid #e5e7eb;
       }
+      .ps-warn {
+        margin: 12px 18px 0;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+        font-size: 12px;
+      }
       .ps-body {
         padding: 14px 18px;
         overflow-y: auto;
@@ -180,7 +189,15 @@
 
     const head = document.createElement('div')
     head.className = 'ps-head'
-    head.textContent = `✦ 润色预览（${meta.adapterName} · ${meta.model || 'API'}）`
+    const modeSuffix = meta.modeLabel ? ` · ${meta.modeLabel}` : ''
+    head.textContent = `✦ 润色预览（${meta.adapterName}${modeSuffix} · ${meta.model || 'API'}）`
+
+    let warnEl = null
+    if (meta.warning) {
+      warnEl = document.createElement('div')
+      warnEl.className = 'ps-warn'
+      warnEl.textContent = meta.warning
+    }
 
     const body = document.createElement('div')
     body.className = 'ps-body'
@@ -217,7 +234,9 @@
     })
 
     actions.append(cancelBtn, copyBtn, applyBtn)
-    card.append(head, body, actions)
+    card.append(head)
+    if (warnEl) card.append(warnEl)
+    card.append(body, actions)
     backdrop.appendChild(card)
     backdrop.addEventListener('click', ev => {
       if (ev.target === backdrop) closeModal()
@@ -243,7 +262,7 @@
 
   function attachToComposer() {
     if (!adapterMod) return
-    const found = adapterMod.findComposer(document, location.hostname)
+    const found = adapterMod.findComposer(document, location.hostname, location.pathname)
     if (!found) {
       activeEl = null
       if (sparkBtn) sparkBtn.style.display = 'none'
@@ -303,7 +322,12 @@
         showToast('页面或草稿已变化，未填回', 'warning')
         return
       }
-      showPreview(nextText, { adapterName: activeAdapterName, model: response.model }, () => {
+      showPreview(nextText, {
+        adapterName: activeAdapterName,
+        model: response.model,
+        modeLabel: response.modeLabel,
+        warning: response.warning
+      }, () => {
         if (location.href !== originalUrl || !targetEl.isConnected || adapterMod.readComposerText(targetEl) !== originalText) {
           showToast('页面或草稿已变化，未填回', 'warning')
           return

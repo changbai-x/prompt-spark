@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction, checkPreservedTokens} from './main.mjs'
-import {INSTRUCTION, normalizeBaseUrl, buildCompletionsUrl, buildPolishPayload, polishWithConfig} from './extension/core.mjs'
+import {run, draftFrom, request, composeUrl, resolvePort, extractCompletionText, polish, activate, instruction, checkPreservedTokens, formatMissingWarning} from './main.mjs'
+import {INSTRUCTION, PROMPT_MODES, getInstruction, normalizeBaseUrl, buildCompletionsUrl, buildPolishPayload, polishWithConfig} from './extension/core.mjs'
 import {matchAdapter, findComposer, readComposerText, writeComposerText, PLATFORM_ADAPTERS} from './extension/adapters.mjs'
 
 const thread = {id:'t1', model:'demo:model'}
@@ -429,13 +429,44 @@ test('extension core 校验 API URL、构造请求并正确处理响应与错误
   )
 })
 
-test('presets.json 与 Alma、扩展默认指令一致',()=>{
+test('presets.json 与 Alma、扩展三种模式指令完全一致',()=>{
   const presets=JSON.parse(readFileSync(new URL('./presets.json',import.meta.url),'utf8'))
   assert.equal(presets.defaultMode,'concise')
   assert.equal(presets.modes.concise.instruction,instruction)
-  assert.equal(presets.modes.concise.instruction,INSTRUCTION)
-  assert.ok(presets.modes.structured?.instruction)
-  assert.ok(presets.modes.debug?.instruction)
+  for(const [key,spec] of Object.entries(presets.modes)){
+    assert.equal(PROMPT_MODES[key]?.instruction,spec.instruction,`扩展模式 ${key} 与 presets.json 不一致`)
+    assert.equal(getInstruction(key),spec.instruction)
+  }
+  assert.equal(getInstruction('unknown'),instruction)
+})
+
+test('Alma run 在结果遗漏关键信息时向 approve 传递告警',async()=>{
+  let receivedMeta
+  const {click}=setup({
+    draft:()=>'请修复 https://example.com/a 的 `foo()` 在 429 时的错误',
+    polish:async()=>'请排查报错原因。',
+    approve:async(_result,meta)=>{receivedMeta=meta;return false}
+  })
+  await click()
+  assert.equal(receivedMeta?.missing?.hasMissing,true)
+  assert.ok(receivedMeta?.warning?.includes('链接 1 项'))
+  assert.ok(receivedMeta?.warning?.includes('foo()'))
+  assert.ok(formatMissingWarning(receivedMeta.missing).includes('429'))
+})
+
+test('findComposer 在 x.com/twitter.com 仅限 /i/grok 路径挂载',()=>{
+  const valid={tagName:'TEXTAREA',disabled:false,readOnly:false,getBoundingClientRect:()=>({width:400,height:96})}
+  const doc={querySelectorAll:sel=>sel==='form textarea'?[valid]:[]}
+  assert.equal(findComposer(doc,'x.com','/home'),null)
+  assert.equal(findComposer(doc,'x.com','/messages'),null)
+  assert.equal(findComposer(doc,'twitter.com','/search'),null)
+  assert.equal(findComposer(doc,'x.com','/i/grok')?.adapter.id,'grok')
+  assert.equal(findComposer(doc,'grok.com','/')?.adapter.id,'grok')
+})
+
+test('buildPolishPayload 支持按 mode 选择系统提示词',()=>{
+  assert.equal(buildPolishPayload('demo','原文','debug').messages[0].content,getInstruction('debug'))
+  assert.equal(buildPolishPayload('demo','原文','structured').messages[0].content,getInstruction('structured'))
 })
 
 test('checkPreservedTokens 检出遗漏的 URL、行内代码与版本号/数字',()=>{
@@ -454,7 +485,7 @@ test('checkPreservedTokens 检出遗漏的 URL、行内代码与版本号/数字
 test('extension manifest 正确声明 MV3 匹配域名与 web_accessible_resources',()=>{
   const extManifest=JSON.parse(readFileSync(new URL('./extension/manifest.json',import.meta.url),'utf8'))
   assert.equal(extManifest.manifest_version,3)
-  assert.equal(extManifest.version,'0.7.0')
+  assert.equal(extManifest.version,'0.8.0')
   const contentMatches=extManifest.content_scripts[0].matches
   const war=extManifest.web_accessible_resources[0]
   assert.ok(war.resources.includes('adapters.mjs'))

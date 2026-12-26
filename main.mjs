@@ -19,6 +19,15 @@ export function checkPreservedTokens(original,polished){
   return {urls,code,numbers,hasMissing:urls.length>0||code.length>0||numbers.length>0}
 }
 
+export function formatMissingWarning(check){
+  if(!check?.hasMissing) return ''
+  const parts=[]
+  if(check.urls?.length) parts.push(`链接 ${check.urls.length} 项`)
+  if(check.code?.length) parts.push(`代码 ${check.code.slice(0,3).join(', ')}`)
+  if(check.numbers?.length) parts.push(`数字 ${check.numbers.slice(0,4).join(', ')}`)
+  return parts.length?`注意：可能遗漏（${parts.join('；')}）`:''
+}
+
 export function resolvePort(raw){
   if(raw===undefined||raw===null||String(raw).trim()==='') return DEFAULT_PORT
   const n=Number(raw)
@@ -199,7 +208,9 @@ export function run(env){
         if(!env.signal?.aborted) notify('会话或草稿已变化，未填回','warning')
         return
       }
-      if(!await env.approve(result,{model:t.model,original:text})) return
+      const missing=checkPreservedTokens(text,result)
+      const warning=formatMissingWarning(missing)
+      if(!await env.approve(result,{model:t.model,original:text,missing,warning})) return
       if(!await unchanged()){
         if(!env.signal?.aborted) notify('会话或草稿已变化，未填回','warning')
         return
@@ -232,7 +243,7 @@ export function activate({ui,chat,commands,logger,id}){
     polish,
     input:()=>ui.showInputBox({title:'润色提示词',prompt:'未读到草稿，请粘贴要润色的文字'}),
     approve:(result,meta)=>ui.showConfirmDialog(result,{
-      title:`填回当前输入框？（模型：${meta?.model??'当前'}）请先保存已有内容`,
+      title:`${meta?.warning?meta.warning+'｜':''}填回当前输入框？（模型：${meta?.model??'当前'}）请先保存已有内容`,
       confirmLabel:'填回草稿',
       cancelLabel:'取消'
     }),

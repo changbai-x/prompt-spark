@@ -1,6 +1,6 @@
 # ✦ Prompt Spark
 
-专注 **AI 指令（Prompt）清晰度与可执行性润色**（消除重复、理清目标/条件/输出要求，保留数字、代码、链接与专名；不用于微信闲聊仿写）。当前版本 **0.7.0**，提供三种形态：
+专注 **AI 指令（Prompt）清晰度与可执行性润色**（消除重复、理清目标/条件/输出要求，保留数字、代码、链接与专名；不用于微信闲聊仿写）。当前版本 **0.8.0**，提供三种形态：
 
 1. **Alma 桌面插件**（仓库根目录 `main.mjs` + `manifest.json`）：直接沿用当前会话模型
 2. **Linux 桌面悬浮伴侣**（`desktop/`，GTK3 + Wayland/X11 剪贴板）：零入侵覆盖所有桌面软件（ChatGPT、Antigravity、ZCode、Alma、微信等）
@@ -62,6 +62,7 @@ python3 -m unittest discover -s desktop -v
 
 ## 版本记录
 
+- `0.8.0`: 拉齐三端核心能力——Alma 确认弹窗接入防丢信息告警；浏览器扩展新增三种垂直 AI 指令模式选择、预览弹层防丢信息告警条，并收窄 `x.com`/`twitter.com` 仅在 `/i/grok` 路径挂载，避免误挂到推文/私信框；单元测试强锁 `presets.json` 三模式与三端一字不差。
 - `0.7.0`: 新增 `presets.json`（简洁清晰 / 结构化任务单 / 代码与排障三种垂直 AI 指令模式）、本地零 token 防丢信息校验、桌面版防误覆盖/拖动记忆位置/自动润色开关/复制并隐藏/测试连接/`install_launcher.sh`，修复 `HTTPError` 资源警告并补齐 GitHub Actions CI。
 - `0.6.1`: 新增 `.gitignore` 并移除误提交的 Python `__pycache__` 字节码文件。
 - `0.6.0`: 新增 `desktop/` GTK3 桌面悬浮伴侣（支持 Wayland/X11 剪贴板读取回写与双后端）。
